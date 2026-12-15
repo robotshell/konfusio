@@ -1,6 +1,9 @@
-import requests
+from .base import probe
+
+
+def _escape(module):
+    return "".join("!" + c.lower() if c.isupper() else c for c in module)
+
 
 def exists(pkg):
-    url = f"https://proxy.golang.org/{pkg}/@v/list"
-    r = requests.get(url, timeout=5)
-    return r.status_code == 200
+    return probe(f"https://proxy.golang.org/{_escape(pkg)}/@v/list")
