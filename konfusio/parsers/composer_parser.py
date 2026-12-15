@@ -1,17 +1,14 @@
 import json
 
+
 def parse_composer(content):
     try:
         data = json.loads(content)
-    except:
+    except ValueError:
         return set()
-
     packages = set()
-
-    if "require" in data:
-        packages.update(data["require"].keys())
-
-    if "require-dev" in data:
-        packages.update(data["require-dev"].keys())
-
+    for key in ("require", "require-dev"):
+        section = data.get(key, {})
+        if isinstance(section, dict):
+            packages.update(name for name in section if "/" in name)
     return packages
