@@ -1,125 +1,118 @@
-from tqdm import tqdm
+#!/usr/bin/env python3
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import urlparse
+
+from tqdm import tqdm
+
+from konfusio import __version__, httpclient
 from konfusio.cli import parse_args
+from konfusio.crawler import crawl
+from konfusio.detector import detect_ecosystem
 from konfusio.fetcher import fetch
 from konfusio.parsers.js_parser import parse_js
 from konfusio.registry_router import check_registry
 from konfusio.risk import is_potential_confusion
 from konfusio.output import print_results, export_json
 
-def analyze_single_js(file_url, verbose=False):
-    findings = []
-    if verbose:
-        print(f"[VERBOSE] Analyzing JS file: {file_url}")
-    content = fetch(file_url)
-    if not content:
-        if verbose:
-            print(f"[VERBOSE] Failed to fetch {file_url}")
-        return findings
-    packages = parse_js(content)
-    for pkg in packages:
-        exists = check_registry(pkg, "npm")
-        if is_potential_confusion(pkg, exists, "npm", file_url):
-            findings.append({
-                "target": file_url,
-                "package": pkg,
-                "ecosystem": "npm",
-                "source_file": file_url
-            })
-    return findings
 
-def analyze_js_list_parallel(js_urls, threads=10, verbose=False):
-    all_findings = []
-    seen_urls = set()
-    js_urls = [u for u in js_urls if u not in seen_urls and not seen_urls.add(u)]
+def banner():
+    print(
+        f"\n  konfusio v{__version__}\n"
+        f"  multi-ecosystem dependency confusion · github.com/robotshell\n",
+        file=sys.stderr,
+    )
 
-    if verbose:
-        print(f"[VERBOSE] Starting JS mode with {len(js_urls)} files, using {threads} threads")
-
-    with ThreadPoolExecutor(max_workers=threads) as executor:
-        futures = {executor.submit(analyze_single_js, url, verbose): url for url in js_urls}
-        for future in tqdm(as_completed(futures), total=len(futures), desc="Analyzing JS files"):
-            all_findings.extend(future.result())
-
-    if verbose:
-        print("[VERBOSE] Finished analyzing JS files")
-    return all_findings
 
 def load_list(path):
-    targets = []
-    with open(path) as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                targets.append(line)
-    return targets
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return [line.strip() for line in fh if line.strip()]
+    except OSError as e:
+        print(f"[x] can't read {path}: {e.strerror}", file=sys.stderr)
+        sys.exit(1)
+
+
+def log(verbose, msg):
+    if verbose:
+        print(f"[v] {msg}", file=sys.stderr)
+
+
+def analyze_js(url, verbose=False):
+    findings = []
+    log(verbose, f"analyzing js {url}")
+    content = fetch(url)
+    if not content:
+        return findings
+    for pkg in parse_js(content):
+        if is_potential_confusion(pkg, check_registry(pkg, "npm"), "npm", url):
+            findings.append({"target": url, "package": pkg, "ecosystem": "npm", "source_file": url})
+    return findings
+
+
+def run_js_mode(urls, threads, verbose):
+    findings = []
+    urls = list(dict.fromkeys(urls))
+    log(verbose, f"js mode, {len(urls)} files, {threads} threads")
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        futures = [pool.submit(analyze_js, u, verbose) for u in urls]
+        for future in tqdm(as_completed(futures), total=len(futures), desc="Analyzing JS files"):
+            findings.extend(future.result())
+    return findings
+
+
+def analyze_target(target, verbose):
+    findings = []
+    log(verbose, f"crawling {target}")
+    files = crawl(target)
+    log(verbose, f"{len(files)} candidate files at {target}")
+    for file_url in tqdm(files, desc=f"Analyzing files ({urlparse(target).netloc})", leave=False):
+        content = fetch(file_url)
+        if not content:
+            continue
+        ecosystem, parser = detect_ecosystem(file_url, content)
+        if not ecosystem:
+            continue
+        packages = parser(content)
+        log(verbose, f"{len(packages)} packages in {file_url}")
+        for pkg in packages:
+            if is_potential_confusion(pkg, check_registry(pkg, ecosystem), ecosystem, file_url):
+                findings.append({"target": target, "package": pkg, "ecosystem": ecosystem, "source_file": file_url})
+    return findings
+
+
+def dedupe(findings):
+    seen, unique = set(), []
+    for f in findings:
+        key = (f["ecosystem"], f["package"], f["source_file"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(f)
+    return unique
+
 
 def main():
     args = parse_args()
-    all_findings = []
+    banner()
+    httpclient.configure(timeout=args.timeout, proxy=args.proxy, insecure=args.insecure)
 
-    if args.js_mode:
-        if args.list:
-            js_urls = load_list(args.list)
+    targets = [args.url] if args.url else load_list(args.list)
+    findings = []
+
+    try:
+        if args.js_mode:
+            findings = run_js_mode(targets, args.threads, args.verbose)
         else:
-            js_urls = [args.url]
+            for target in tqdm(targets, desc="Scanning targets"):
+                findings.extend(analyze_target(target, args.verbose))
+    except KeyboardInterrupt:
+        print("\n[!] interrupted", file=sys.stderr)
 
-        if args.verbose:
-            print(f"[VERBOSE] Running in JS mode")
-        all_findings = analyze_js_list_parallel(js_urls, threads=args.threads, verbose=args.verbose)
-
-    else:
-        from tqdm import tqdm
-        from urllib.parse import urlparse
-        from konfusio.crawler import crawl
-        from konfusio.detector import detect_ecosystem
-
-        if args.url:
-            targets = [args.url]
-        else:
-            targets = load_list(args.list)
-
-        for target in tqdm(targets, desc="Scanning targets"):
-            if args.verbose:
-                print(f"[VERBOSE] Crawling target: {target}")
-            discovered_files = crawl(target)
-            if args.verbose:
-                print(f"[VERBOSE] Found {len(discovered_files)} files at {target}")
-
-            for file_url in tqdm(discovered_files,
-                                 desc=f"Analyzing files ({urlparse(target).netloc})",
-                                 leave=False):
-                if args.verbose:
-                    print(f"[VERBOSE] Fetching file: {file_url}")
-                content = fetch(file_url)
-                if not content:
-                    if args.verbose:
-                        print(f"[VERBOSE] Failed to fetch {file_url}")
-                    continue
-
-                ecosystem, parser = detect_ecosystem(file_url, content)
-                if not ecosystem or not parser:
-                    if args.verbose:
-                        print(f"[VERBOSE] Unknown ecosystem for {file_url}")
-                    continue
-
-                packages = parser(content)
-                if args.verbose:
-                    print(f"[VERBOSE] Found {len(packages)} packages in {file_url}")
-
-                for pkg in packages:
-                    exists = check_registry(pkg, ecosystem)
-                    if is_potential_confusion(pkg, exists, ecosystem, file_url):
-                        all_findings.append({
-                            "target": target,
-                            "package": pkg,
-                            "ecosystem": ecosystem,
-                            "source_file": file_url
-                        })
-
-    print_results(all_findings)
+    findings = dedupe(findings)
+    print_results(findings)
     if args.json:
-        export_json(all_findings, args.json)
+        export_json(findings, args.json)
+
 
 if __name__ == "__main__":
     main()
