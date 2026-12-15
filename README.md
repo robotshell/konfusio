@@ -1,6 +1,6 @@
 <h1 align="center">
   <br>
-  <a href="https://github.com/robotshell/konfusio"><img src="https://iili.io/qqePrp1.png" alt="konfusio" style="width:100%"></a>
+  <a href="https://github.com/robotshell/konfusio"><img src="konfusio.png" alt="konfusio" style="width:100%"></a>
 </h1>
 
 # Konfusio
