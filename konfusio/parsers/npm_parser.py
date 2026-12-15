@@ -1,15 +1,7 @@
-import json
+import re
 
-def parse_npm_manifest(content):
-    try:
-        data = json.loads(content)
-    except:
-        return set()
 
-    packages = set()
-
-    for key in ["dependencies", "devDependencies"]:
-        if key in data:
-            packages.update(data[key].keys())
-
+def parse_nuget(content):
+    packages = set(re.findall(r'<PackageReference\s+Include="([^"]+)"', content))
+    packages.update(re.findall(r'<package\s+id="([^"]+)"', content))
     return packages
