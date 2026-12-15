@@ -1,14 +1,10 @@
 import re
 
+
 def parse_maven(content):
-    matches = re.findall(
-        r"<groupId>(.*?)</groupId>.*?<artifactId>(.*?)</artifactId>",
-        content,
-        re.DOTALL
-    )
-
     packages = set()
-    for group, artifact in matches:
-        packages.add(f"{group}:{artifact}")
-
+    for group, artifact in re.findall(
+        r"<groupId>(.*?)</groupId>\s*<artifactId>(.*?)</artifactId>", content, re.DOTALL
+    ):
+        packages.add(f"{group.strip()}:{artifact.strip()}")
     return packages
