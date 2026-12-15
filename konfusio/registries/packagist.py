@@ -1,6 +1,5 @@
-import requests
+from .base import probe
+
 
 def exists(pkg):
-    url = f"https://repo.packagist.org/p2/{pkg}.json"
-    r = requests.get(url, timeout=5)
-    return r.status_code == 200
+    return probe(f"https://repo.packagist.org/p2/{pkg.lower()}.json")
