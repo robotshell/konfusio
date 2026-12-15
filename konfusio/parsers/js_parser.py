@@ -1,5 +1,29 @@
 import re
 
+PATTERNS = [
+    r'import\s+.*?\s+from\s+[\'"]([^\'"]+)[\'"]',
+    r'require\(\s*[\'"]([^\'"]+)[\'"]\s*\)',
+    r'import\(\s*[\'"]([^\'"]+)[\'"]\s*\)',
+]
+
+
+def _root(spec):
+    if spec.startswith("@"):
+        return "/".join(spec.split("/")[:2])
+    return spec.split("/")[0]
+
+
+def parse_js(content):
+    packages = set()
+    for pattern in PATTERNS:
+        for match in re.findall(pattern, content):
+            spec = match.strip()
+            if spec.startswith((".", "/")) or spec.startswith(("http:", "https:", "node:")):
+                continue
+            packages.add(_root(spec))
+    return packages
+import re
+
 IMPORT_REGEX = [
     r'import\s+.*?\s+from\s+[\'"]([^\'"]+)[\'"]',
     r'require\([\'"]([^\'"]+)[\'"]\)',
