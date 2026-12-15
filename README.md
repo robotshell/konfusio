@@ -22,16 +22,18 @@ Konfusio focuses on **exploitable** scenarios, not noisy multi-registry guessing
   - **RubyGems** → Ruby (Gemfile)
   - **Packagist** → PHP (composer.json)
   - **Go Modules** → Go (go.mod)
-  - **NuGet** → .NET
+  - **NuGet** → .NET (.csproj, packages.config)
 - Single target or multiple targets from file
 - Automatic crawling and manifest discovery
 - Intelligent corporate-name heuristics
 - Real Dependency Confusion detection (not artificial scoring)
+- Treats registry errors as unknown, so a timeout never becomes a false positive
 - Shows exact vulnerable file
 - JSON export support
 - Registry caching to reduce duplicate queries
 - Modular registry architecture
 - Multi-threaded HTTP requests (--threads)
+- Proxy support for routing through Burp (--proxy)
 
 ---
 
@@ -55,37 +57,58 @@ Konfusio detects:
 ## 📦 Installation
 
 ```bash
-git clone https://github.com/yourusername/konfusio.git
+git clone https://github.com/robotshell/konfusio.git
 cd konfusio
 pip install -r requirements.txt
 ```
 
+Python 3.9 or newer is required.
+
 ## ⚙️ Usage
 Scan a single target
 ```bash
-python main.py -u https://target.com
+python3 main.py -u https://target.com
 ```
 
 Scan multiple targets
 ```bash
-python main.py -l targets.txt
+python3 main.py -l targets.txt
 ```
 
-Analyze direct JS file list
+Analyze a direct JS file list
 ```bash
-python main.py -l targets_js.txt --js-mode
+python3 main.py -l targets_js.txt --js-mode
 ```
 - --js-mode → Forces Konfusio to treat input as direct JS URLs
 
-- No crawling, no manifest discovery, only JS parser
+- No crawling, no manifest discovery, only the JS parser
 
-- Only checks npm registry
+- Only checks the npm registry
 
 - Works well for thousands of JS files
-  
+
+Route through a proxy and raise concurrency
+```bash
+python3 main.py -l targets.txt --proxy http://127.0.0.1:8080 -k --threads 20
+```
+
 JSON output
 ```bash
-python main.py -u https://target.com --json report.json
+python3 main.py -u https://target.com --json report.json
+```
+
+## 🛠️ Options
+```
+-u, --url URL        single target url
+-l, --list FILE      file with one url per line
+--js-mode            treat input as direct js urls, npm only
+--threads N          concurrent workers (default 5)
+--timeout SECONDS    request timeout (default 10)
+-p, --proxy PROXY    http or socks5 proxy
+-k, --insecure       skip tls verification
+--json FILE          export findings to a json file
+-v, --verbose        verbose output
+--version            show version
 ```
 
 ## 🔍 Example Output
@@ -93,28 +116,28 @@ python main.py -u https://target.com --json report.json
 Scanning targets: 100%|████████████████|
 Analyzing files (corp.com): 100%|████████████|
 
-🔥 Potential Dependency Confusion Findings:
+🔥 Potential Dependency Confusion Findings (1):
 
 --------------------------------
 Target     : https://corp.com
 Package    : @corp/internal-auth
 Ecosystem  : npm
 Source file: https://corp.com/static/app.js
+--------------------------------
 ```
 
 If no risks are found:
 
 ```
 No Dependency Confusion risks detected.
-
 ```
 
 ## 📐 Risk Logic
 A package is flagged when:
 
-- It looks internal or corporate (e.g. scoped packages, internal keywords)
+- It looks internal or corporate (scoped npm packages, or names with keywords like internal, corp, private, secret, shared)
 
-- It does NOT exist in its corresponding public registry
+- The public registry answers with a definite 404, so the package really is absent
 
 - It was found in a real dependency context (manifest or JS import)
 
@@ -123,6 +146,8 @@ Konfusio does NOT:
 - Inflate scores artificially
 
 - Flag public packages like jquery
+
+- Flag a package when the registry errors out or times out (treated as unknown)
 
 - Check unrelated registries
 
