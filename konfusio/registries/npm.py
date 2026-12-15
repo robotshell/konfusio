@@ -1,6 +1,5 @@
-import requests
+from .base import probe
+
 
 def exists(pkg):
-    url = f"https://registry.npmjs.org/{pkg}"
-    r = requests.get(url, timeout=5)
-    return r.status_code == 200
+    return probe("https://registry.npmjs.org/" + pkg.replace("/", "%2f"))
