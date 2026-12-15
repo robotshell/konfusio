@@ -5,29 +5,24 @@ from konfusio.parsers.requirements_parser import parse_requirements
 from konfusio.parsers.maven_parser import parse_maven
 from konfusio.parsers.go_parser import parse_go_mod
 from konfusio.parsers.gem_parser import parse_gemfile
+from konfusio.parsers.nuget_parser import parse_nuget
+
+RULES = [
+    (("package.json", "package-lock.json"), "npm", parse_npm_manifest),
+    (("composer.json",), "packagist", parse_composer),
+    (("requirements.txt",), "pypi", parse_requirements),
+    (("pom.xml",), "maven", parse_maven),
+    (("go.mod",), "golang", parse_go_mod),
+    (("Gemfile",), "rubygems", parse_gemfile),
+    ((".csproj", "packages.config"), "nuget", parse_nuget),
+]
 
 
 def detect_ecosystem(url, content):
-
-    if url.endswith(".js"):
+    name = url.split("?")[0].rstrip("/")
+    if name.endswith(".js"):
         return "npm", parse_js
-
-    if url.endswith("package.json") or url.endswith("package-lock.json"):
-        return "npm", parse_npm_manifest
-
-    if url.endswith("composer.json"):
-        return "packagist", parse_composer
-
-    if url.endswith("requirements.txt"):
-        return "pypi", parse_requirements
-
-    if url.endswith("pom.xml"):
-        return "maven", parse_maven
-
-    if url.endswith("go.mod"):
-        return "golang", parse_go_mod
-
-    if url.endswith("Gemfile"):
-        return "rubygems", parse_gemfile
-
+    for suffixes, ecosystem, parser in RULES:
+        if name.endswith(suffixes):
+            return ecosystem, parser
     return None, None
