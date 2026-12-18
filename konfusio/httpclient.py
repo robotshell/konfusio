@@ -25,7 +25,7 @@ def _session():
         session = requests.Session()
         session.headers["User-Agent"] = UA
         retry = Retry(
-            total=2, backoff_factor=0.6,
+            total=None, connect=0, read=0, status=2, backoff_factor=0.6,
             status_forcelist=(429, 500, 502, 503, 504),
             allowed_methods=("GET",),
         )
