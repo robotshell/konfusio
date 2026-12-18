@@ -18,7 +18,8 @@ def parse_args():
     parser.add_argument("--timeout", type=float, default=10, help="request timeout (default 10)")
     parser.add_argument("-p", "--proxy", help="http or socks5 proxy")
     parser.add_argument("-k", "--insecure", action="store_true", help="skip tls verification")
-    parser.add_argument("--json", help="export findings to a json file")
+    parser.add_argument("-o", "--output", help="save findings to a text file as they are found")
+    parser.add_argument("--json", help="export full findings to a json file")
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose output")
     parser.add_argument("--version", action="version", version=f"konfusio {__version__}")
 
